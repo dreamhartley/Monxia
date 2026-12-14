@@ -1,6 +1,7 @@
-import { List } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 import type { Preset } from '@/lib/api'
 
 interface PresetCardProps {
@@ -8,8 +9,13 @@ interface PresetCardProps {
   onOpen: (preset: Preset) => void
 }
 
-/** 轻量画师串卡片：只展示名称 / 格式 / 描述，点击进入详情 */
+/**
+ * 轻量画师串卡片：只展示「格式标签 + 名称」。
+ * 备注等内容进入详情查看，保证每张卡片高度一致、网格排列整齐。
+ */
 export function PresetCard({ preset, onOpen }: PresetCardProps) {
+  const isNoob = preset.format === 'noob'
+
   return (
     <Card
       role="button"
@@ -21,26 +27,23 @@ export function PresetCard({ preset, onOpen }: PresetCardProps) {
           onOpen(preset)
         }
       }}
-      className="group cursor-pointer bg-card/80 backdrop-blur-sm border-border/50 transition-all duration-300 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+      className="group flex cursor-pointer items-center gap-3 rounded-xl border-border/50 bg-card/80 px-4 py-3.5 backdrop-blur-sm transition-all duration-300 hover:border-primary/30 hover:bg-card hover:shadow-lg hover:shadow-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
     >
-      <CardHeader className="pb-2">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="rounded-lg bg-primary/10 p-2">
-              <List className="h-5 w-5 text-primary" />
-            </div>
-            <CardTitle className="truncate text-lg">{preset.name}</CardTitle>
-          </div>
-          <Badge variant={preset.format === 'noob' ? 'secondary' : 'default'} className="shrink-0">
-            {preset.format === 'noob' ? 'NOOB' : 'NAI'}
-          </Badge>
-        </div>
-      </CardHeader>
-      {preset.description && (
-        <CardContent>
-          <p className="line-clamp-2 text-sm text-muted-foreground">{preset.description}</p>
-        </CardContent>
-      )}
+      <Badge
+        variant="outline"
+        className={cn(
+          'w-11 shrink-0 justify-center border-transparent px-0 py-1 text-[11px] font-semibold',
+          isNoob
+            ? 'bg-secondary text-secondary-foreground'
+            : 'bg-primary/10 text-primary'
+        )}
+      >
+        {isNoob ? 'NOOB' : 'NAI'}
+      </Badge>
+      <span className="min-w-0 flex-1 truncate text-[15px] font-medium leading-6 text-foreground">
+        {preset.name}
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity duration-300 group-hover:opacity-70 group-focus-visible:opacity-70" />
     </Card>
   )
 }
