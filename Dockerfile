@@ -27,6 +27,13 @@ WORKDIR /app
 # Copy backend dependency file
 COPY backend/requirements.txt ./backend/
 
+# Debian 13（trixie）的 python:3.12-slim 精简掉了 libatomic1，而 Playwright 自带的
+# Node 驱动依赖 libatomic.so.1：缺它时 `playwright install` 直接以 127 退出，
+# 也就轮不到 --with-deps 去补系统库。故必须先装 libatomic1，再调用 playwright。
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install Python dependencies
 # 抓取 Danbooru 需要 Playwright 的 Chromium（含系统依赖）
 RUN pip install --no-cache-dir -r backend/requirements.txt \
