@@ -4,9 +4,14 @@ import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import type { Preset } from '@/lib/api'
 
+export interface CardOrigin {
+  x: number
+  y: number
+}
+
 interface PresetCardProps {
   preset: Preset
-  onOpen: (preset: Preset) => void
+  onOpen: (preset: Preset, origin: CardOrigin) => void
 }
 
 /**
@@ -16,15 +21,23 @@ interface PresetCardProps {
 export function PresetCard({ preset, onOpen }: PresetCardProps) {
   const isNoob = preset.format === 'noob'
 
+  const triggerOpen = (element: HTMLElement) => {
+    const rect = element.getBoundingClientRect()
+    onOpen(preset, {
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+    })
+  }
+
   return (
     <Card
       role="button"
       tabIndex={0}
-      onClick={() => onOpen(preset)}
+      onClick={(event) => triggerOpen(event.currentTarget)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
-          onOpen(preset)
+          triggerOpen(event.currentTarget)
         }
       }}
       className="group flex cursor-pointer items-center gap-3 rounded-xl border-border/50 bg-card/80 px-4 py-3.5 backdrop-blur-sm transition-all duration-300 hover:border-primary/30 hover:bg-card hover:shadow-lg hover:shadow-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"

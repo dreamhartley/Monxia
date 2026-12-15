@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Plus,
@@ -36,6 +36,11 @@ import {
 import { categoryApi, type Category } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { PAGE_CONTAINER, PageHeader } from '@/components/layout/PageHeader'
+import {
+  ContextMenuItem,
+  ContextMenuSeparator,
+  CustomContextMenu,
+} from '@/components/ui/custom-context-menu'
 
 export default function CategoriesPage() {
   const navigate = useNavigate()
@@ -84,6 +89,17 @@ export default function CategoriesPage() {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [currentCategory, setCurrentCategory] = useState<Category | null>(null)
   const [formLoading, setFormLoading] = useState(false)
+
+  // 自定义右键菜单状态
+  const [contextMenu, setContextMenu] = useState<{
+    category: Category
+    x: number
+    y: number
+  } | null>(null)
+
+  const closeContextMenu = useCallback(() => {
+    setContextMenu(null)
+  }, [])
 
   // Form states
   const [formData, setFormData] = useState({
@@ -633,6 +649,11 @@ export default function CategoriesPage() {
                     role="button"
                     tabIndex={0}
                     onClick={() => navigate(`/artists?category=${category.id}`)}
+                    onContextMenu={(event) => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      setContextMenu({ category, x: event.clientX, y: event.clientY })
+                    }}
                     onKeyDown={(event) => {
                       if (event.target !== event.currentTarget) return
                       if (event.key === 'Enter' || event.key === ' ') {
@@ -640,7 +661,7 @@ export default function CategoriesPage() {
                         navigate(`/artists?category=${category.id}`)
                       }
                     }}
-                    className="group flex cursor-pointer items-center gap-3 rounded-xl border-border/50 bg-card/80 py-3 pl-4 pr-2 backdrop-blur-sm transition-all duration-300 hover:border-primary/30 hover:bg-card hover:shadow-lg hover:shadow-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                    className="group flex cursor-pointer items-center gap-3 rounded-xl border-border/50 bg-card/80 px-4 py-3.5 backdrop-blur-sm transition-all duration-300 hover:border-primary/30 hover:bg-card hover:shadow-lg hover:shadow-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                   >
                     <div className="shrink-0 rounded-md bg-primary/10 p-1.5">
                       <Tags className="h-4 w-4 text-primary" />
@@ -654,34 +675,6 @@ export default function CategoriesPage() {
                     >
                       {category.artist_count || 0}
                     </span>
-                    {/* 操作按钮：触屏常显，桌面端悬停/聚焦时显示 */}
-                    <div className="flex shrink-0 gap-0.5 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        aria-label="编辑分类"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          openEditDialog(category)
-                        }}
-                      >
-                        <Edit className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 hover:bg-destructive/10 hover:text-destructive"
-                        aria-label="删除分类"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setCurrentCategory(category)
-                          setIsDeleteDialogOpen(true)
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
                   </Card>
                 ))}
               </div>
@@ -845,6 +838,40 @@ export default function CategoriesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* 分类卡片自定义右键菜单 */}
+      <CustomContextMenu
+        position={contextMenu ? { x: contextMenu.x, y: contextMenu.y } : null}
+        onClose={closeContextMenu}
+      >
+        {contextMenu && (
+          <>
+            <ContextMenuItem
+              onClick={() => {
+                const target = contextMenu.category
+                closeContextMenu()
+                openEditDialog(target)
+              }}
+            >
+              <Edit className="h-4 w-4" />
+              编辑分类
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              destructive
+              onClick={() => {
+                const target = contextMenu.category
+                closeContextMenu()
+                setCurrentCategory(target)
+                setIsDeleteDialogOpen(true)
+              }}
+            >
+              <Trash2 className="h-4 w-4" />
+              删除分类
+            </ContextMenuItem>
+          </>
+        )}
+      </CustomContextMenu>
 
       {/* 触摸拖拽幽灵元素 */}
       {dragGhost && dragGhost.visible && (
