@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
-import { ImagePlus, Info, Loader2, X } from 'lucide-react'
+import { ImagePlus, Loader2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import type { LightboxOrigin } from './ImageLightbox'
 
 export interface GalleryImage {
   key: string
@@ -15,7 +16,7 @@ interface PresetImageGalleryProps {
   busy?: boolean
   onAdd?: (files: File[]) => void
   onRemove?: (key: string) => void
-  onPreview?: (image: GalleryImage, index: number) => void
+  onPreview?: (image: GalleryImage, index: number, origin: LightboxOrigin) => void
 }
 
 export function PresetImageGallery({
@@ -55,7 +56,13 @@ export function PresetImageGallery({
             key={image.key}
             type="button"
             className="group relative aspect-[4/3] overflow-hidden rounded-md border bg-muted text-left"
-            onClick={() => onPreview?.(image, index)}
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              onPreview?.(image, index, {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2,
+              })
+            }}
             title="点击查看大图"
           >
             <img
@@ -81,7 +88,13 @@ export function PresetImageGallery({
             <button
               type="button"
               className="h-full w-full"
-              onClick={() => onPreview?.(image, index)}
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect()
+                onPreview?.(image, index, {
+                  x: rect.left + rect.width / 2,
+                  y: rect.top + rect.height / 2,
+                })
+              }}
               title="点击查看大图"
             >
               <img
@@ -144,11 +157,6 @@ export function PresetImageGallery({
           event.target.value = ''
         }}
       />
-
-      <p className="flex items-center gap-1 text-xs text-muted-foreground">
-        <Info className="h-3 w-3" />
-        最多 {max} 张参考图，仅保存在本机，不参与导出
-      </p>
     </div>
   )
 }

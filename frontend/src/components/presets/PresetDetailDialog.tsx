@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { presetImageUrl, type Preset } from '@/lib/api'
 import { useToast } from '@/contexts/ToastContext'
 import { PresetImageGallery, type GalleryImage } from './PresetImageGallery'
-import { ImageLightbox } from './ImageLightbox'
+import { ImageLightbox, type LightboxImage } from './ImageLightbox'
 import type { CardOrigin } from './PresetCard'
 
 interface PresetDetailDialogProps {
@@ -19,7 +19,7 @@ interface PresetDetailDialogProps {
 
 export function PresetDetailDialog({ preset, origin, onClose, onEdit }: PresetDetailDialogProps) {
   const { showToast } = useToast()
-  const [previewImage, setPreviewImage] = useState<GalleryImage | null>(null)
+  const [previewImage, setPreviewImage] = useState<LightboxImage | null>(null)
 
   // 弹窗打开时监听 Esc 键（优先关闭大图预览）并锁定页面滚动
   useEffect(() => {
@@ -155,8 +155,7 @@ export function PresetDetailDialog({ preset, origin, onClose, onEdit }: PresetDe
 
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium">画师串内容</span>
-                      <span className="text-xs text-muted-foreground">点击内容即可复制</span>
+                      <span className="text-sm font-medium">画师串</span>
                     </div>
                     <div
                       role="button"
@@ -187,22 +186,19 @@ export function PresetDetailDialog({ preset, origin, onClose, onEdit }: PresetDe
                       images={images}
                       max={5}
                       readOnly
-                      onPreview={(image) => setPreviewImage(image)}
+                      onPreview={(image, _index, origin) =>
+                        setPreviewImage({ url: image.url, alt: image.name, origin })
+                      }
                     />
                   </div>
                 </div>
 
                 {/* 底部操作栏 */}
-                <div className="flex flex-row items-center justify-between gap-2 border-t px-6 py-3">
-                  <span className="hidden text-xs text-muted-foreground sm:inline">
-                    参考图仅保存在本机，不参与导出
-                  </span>
-                  <div className="ml-auto flex items-center gap-2">
-                    <Button type="button" onClick={() => onEdit(preset)}>
-                      <Pencil className="mr-1.5 h-4 w-4" />
-                      编辑
-                    </Button>
-                  </div>
+                <div className="flex flex-row items-center justify-end gap-2 border-t px-6 py-3">
+                  <Button type="button" onClick={() => onEdit(preset)}>
+                    <Pencil className="mr-1.5 h-4 w-4" />
+                    编辑
+                  </Button>
                 </div>
               </motion.div>
             </div>
@@ -211,13 +207,10 @@ export function PresetDetailDialog({ preset, origin, onClose, onEdit }: PresetDe
         document.body
       )}
 
-      {previewImage && (
-        <ImageLightbox
-          url={previewImage.url}
-          alt={previewImage.name}
-          onClose={() => setPreviewImage(null)}
-        />
-      )}
+      <ImageLightbox
+        image={previewImage}
+        onClose={() => setPreviewImage(null)}
+      />
     </>
   )
 }
