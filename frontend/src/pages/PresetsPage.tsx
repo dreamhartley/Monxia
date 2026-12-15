@@ -8,7 +8,7 @@ import { presetApi, type Preset, type PresetFormat } from '@/lib/api'
 import { hasDraftContent, usePresetDraft } from '@/lib/presetDraft'
 import { usePresetEditor } from '@/contexts/PresetEditorContext'
 import { useToast } from '@/contexts/ToastContext'
-import { PresetCard } from '@/components/presets/PresetCard'
+import { PresetCard, type CardOrigin } from '@/components/presets/PresetCard'
 import { PresetDetailDialog } from '@/components/presets/PresetDetailDialog'
 import { PAGE_CONTAINER, PageHeader } from '@/components/layout/PageHeader'
 
@@ -24,7 +24,10 @@ const FORMAT_FILTERS: { value: FormatFilter; label: string }[] = [
 export default function PresetsPage() {
   const [presets, setPresets] = useState<Preset[]>([])
   const [loading, setLoading] = useState(true)
-  const [detailPreset, setDetailPreset] = useState<Preset | null>(null)
+  const [detailState, setDetailState] = useState<{
+    preset: Preset
+    origin: CardOrigin
+  } | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [formatFilter, setFormatFilter] = useState<FormatFilter>('all')
   const draft = usePresetDraft()
@@ -178,7 +181,11 @@ export default function PresetsPage() {
               /* auto-fill：卡片数由窗口宽度决定，卡片宽度保持一致、整体居中 */
               <div className="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-3 pb-24 md:gap-4">
                 {filteredPresets.map((preset) => (
-                  <PresetCard key={preset.id} preset={preset} onOpen={setDetailPreset} />
+                  <PresetCard
+                    key={preset.id}
+                    preset={preset}
+                    onOpen={(item, origin) => setDetailState({ preset: item, origin })}
+                  />
                 ))}
               </div>
             )}
@@ -186,16 +193,15 @@ export default function PresetsPage() {
         </div>
       </ScrollArea>
 
-      {detailPreset && (
-        <PresetDetailDialog
-          preset={detailPreset}
-          onClose={() => setDetailPreset(null)}
-          onEdit={(preset) => {
-            setDetailPreset(null)
-            openEdit(preset)
-          }}
-        />
-      )}
+      <PresetDetailDialog
+        preset={detailState?.preset ?? null}
+        origin={detailState?.origin ?? null}
+        onClose={() => setDetailState(null)}
+        onEdit={(preset) => {
+          setDetailState(null)
+          openEdit(preset)
+        }}
+      />
     </div>
   )
 }

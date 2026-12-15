@@ -90,6 +90,11 @@ import {
 import { usePresetEditor } from '@/contexts/PresetEditorContext'
 import { Users, User } from 'lucide-react'
 import { PAGE_CONTAINER, PageHeader } from '@/components/layout/PageHeader'
+import {
+  ContextMenuItem,
+  ContextMenuSeparator,
+  CustomContextMenu,
+} from '@/components/ui/custom-context-menu'
 import { cn } from '@/lib/utils'
 import { useIsMobile } from '@/hooks/useMediaQuery'
 
@@ -124,6 +129,23 @@ export default function ArtistsPage() {
     const saved = localStorage.getItem('category_order')
     return saved ? JSON.parse(saved) : []
   })
+
+  // 自定义右键菜单状态
+  const [contextMenu, setContextMenu] = useState<{
+    artist: Artist
+    x: number
+    y: number
+  } | null>(null)
+
+  const handleCardContextMenu = useCallback((e: React.MouseEvent, artist: Artist) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setContextMenu({ artist, x: e.clientX, y: e.clientY })
+  }, [])
+
+  const closeContextMenu = useCallback(() => {
+    setContextMenu(null)
+  }, [])
 
   // Toast 提示状态
   const [toast, setToast] = useState<{ message: string; visible: boolean }>({
@@ -1234,6 +1256,7 @@ export default function ArtistsPage() {
     return (
     <Card
       key={artist.id}
+      onContextMenu={(e) => handleCardContextMenu(e, artist)}
       className="group bg-card/80 backdrop-blur-sm border-border/50 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 transition-all duration-300 overflow-hidden"
     >
       {/* 图片区域 */}
@@ -1356,6 +1379,7 @@ export default function ArtistsPage() {
       return (
         <Card
           key={artist.id}
+          onContextMenu={(e) => handleCardContextMenu(e, artist)}
           className="group bg-card/80 backdrop-blur-sm border-border/50 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 transition-all duration-300"
         >
           <CardContent className="p-3">
@@ -1454,6 +1478,7 @@ export default function ArtistsPage() {
     return (
     <Card
       key={artist.id}
+      onContextMenu={(e) => handleCardContextMenu(e, artist)}
       className="group bg-card/80 backdrop-blur-sm border-border/50 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 transition-all duration-300"
     >
       <CardContent className="p-3 flex items-center gap-4">
@@ -2538,6 +2563,117 @@ export default function ArtistsPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* 画师卡片自定义右键菜单 */}
+      <CustomContextMenu
+        position={contextMenu ? { x: contextMenu.x, y: contextMenu.y } : null}
+        onClose={closeContextMenu}
+      >
+        {contextMenu && (() => {
+          const artist = contextMenu.artist
+          const gelbooruUrl = getGelbooruUrl(artist)
+          return (
+            <>
+              <ContextMenuItem
+                onClick={() => {
+                  closeContextMenu()
+                  openEditDialog(artist)
+                }}
+              >
+                <Edit className="h-4 w-4" />
+                编辑
+              </ContextMenuItem>
+              <ContextMenuItem
+                onClick={() => {
+                  closeContextMenu()
+                  toggleFavorite(artist.id)
+                }}
+              >
+                <Star className={`h-4 w-4 ${favorites.has(artist.id) ? 'fill-current text-yellow-500' : ''}`} />
+                {favorites.has(artist.id) ? '移出收藏' : '加入收藏'}
+              </ContextMenuItem>
+              <ContextMenuItem
+                onClick={() => {
+                  closeContextMenu()
+                  addToPresetDraft(artist)
+                }}
+              >
+                <ListPlus className="h-4 w-4" />
+                添加到画师串
+              </ContextMenuItem>
+              <ContextMenuItem
+                onClick={() => {
+                  closeContextMenu()
+                  const input = document.getElementById(
+                    `file-input-${artist.id}`
+                  ) as HTMLInputElement
+                  input?.click()
+                }}
+              >
+                <ImageIcon className="h-4 w-4" />
+                上传封面
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+              {artist.name_noob && (
+                <ContextMenuItem
+                  onClick={() => {
+                    closeContextMenu()
+                    copyToClipboard(artist.name_noob, '已复制 NOOB 格式')
+                  }}
+                >
+                  <Copy className="h-4 w-4" />
+                  复制 NOOB 格式
+                </ContextMenuItem>
+              )}
+              {artist.name_nai && (
+                <ContextMenuItem
+                  onClick={() => {
+                    closeContextMenu()
+                    copyToClipboard(artist.name_nai, '已复制 NAI 格式')
+                  }}
+                >
+                  <Copy className="h-4 w-4" />
+                  复制 NAI 格式
+                </ContextMenuItem>
+              )}
+              {artist.danbooru_link && (
+                <ContextMenuItem
+                  onClick={() => {
+                    closeContextMenu()
+                    window.open(artist.danbooru_link, '_blank')
+                  }}
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  打开 Danbooru
+                </ContextMenuItem>
+              )}
+              {gelbooruUrl && (
+                <ContextMenuItem
+                  onClick={() => {
+                    closeContextMenu()
+                    window.open(gelbooruUrl, '_blank', 'noopener,noreferrer')
+                  }}
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  打开 Gelbooru
+                </ContextMenuItem>
+              )}
+              <ContextMenuSeparator />
+              <ContextMenuItem
+                destructive
+                onClick={() => {
+                  closeContextMenu()
+                  setCurrentArtist(artist)
+                  setIsDeleteDialogOpen(true)
+                }}
+              >
+                <Trash2 className="h-4 w-4" />
+                删除
+              </ContextMenuItem>
+            </>
+          )
+        })()}
+      </CustomContextMenu>
 
     </div>
   )
