@@ -56,7 +56,7 @@ import { usePresetEditor } from '@/contexts/PresetEditorContext'
 import { useToast } from '@/contexts/ToastContext'
 import { TagChipEditor } from './TagChipEditor'
 import { PresetImageGallery, type GalleryImage } from './PresetImageGallery'
-import { ImageLightbox } from './ImageLightbox'
+import { ImageLightbox, type LightboxImage } from './ImageLightbox'
 
 interface PresetEditorDialogProps {
   mode: 'create' | 'edit'
@@ -209,7 +209,7 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
   const [removedImageIds, setRemovedImageIds] = useState<number[]>(initial.removedImageIds)
   const [imagesLoaded, setImagesLoaded] = useState(initial.draftRefs.length === 0)
   const [imageBusy, setImageBusy] = useState(false)
-  const [previewImage, setPreviewImage] = useState<GalleryImage | null>(null)
+  const [previewImage, setPreviewImage] = useState<LightboxImage | null>(null)
 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -716,9 +716,11 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
         </DialogHeader>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor="preset-name">名称</Label>
+          <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
+            <div className="space-y-1.5">
+              <Label htmlFor="preset-name" className="block">
+                名称
+              </Label>
               <Input
                 id="preset-name"
                 value={name}
@@ -726,18 +728,24 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
                 placeholder="输入画师串名称"
               />
             </div>
-            <div className="space-y-1">
-              <Label>保存格式</Label>
-              <div className="inline-flex w-full rounded-md border p-0.5 sm:w-auto">
+            <div className="space-y-1.5">
+              <Label className="block">保存格式</Label>
+              <div
+                role="radiogroup"
+                aria-label="保存格式"
+                className="flex h-9 w-full items-center gap-1 rounded-md border border-input bg-muted/40 p-1 shadow-sm sm:w-auto"
+              >
                 {(['noob', 'nai'] as const).map((item) => (
                   <button
                     key={item}
                     type="button"
+                    role="radio"
+                    aria-checked={format === item}
                     onClick={() => changeFormat(item)}
-                    className={`flex-1 rounded px-4 py-1.5 text-sm font-medium transition-colors sm:flex-none ${
+                    className={`flex h-full flex-1 items-center justify-center rounded-[6px] px-4 text-xs font-medium transition-colors sm:min-w-[64px] sm:flex-none ${
                       format === item
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:bg-muted'
+                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        : 'text-muted-foreground hover:bg-background/60 hover:text-foreground'
                     }`}
                   >
                     {item === 'noob' ? 'NOOB' : 'NAI'}
@@ -779,8 +787,6 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
                 识别：{detectionLabel(detected)}
               </Badge>
               <span>{tags.length} 位画师</span>
-              <span>·</span>
-              <span>{tags.filter((tag) => tag.weight !== 1).length} 个带权重</span>
               <Button
                 type="button"
                 variant="ghost"
@@ -814,7 +820,7 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </Button>
-                <span className="w-12 text-center text-xs text-muted-foreground">
+                <span className="w-12 text-center text-xs tabular-nums text-muted-foreground">
                   {selectedTag ? selectedTag.weight.toFixed(WEIGHT_DIGITS) : '—'}
                 </span>
                 <Button
@@ -861,7 +867,9 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
               busy={imageBusy}
               onAdd={(files) => void handleAddImages(files)}
               onRemove={handleRemoveImage}
-              onPreview={(image) => setPreviewImage(image)}
+              onPreview={(image, _index, origin) =>
+                setPreviewImage({ url: image.url, alt: image.name, origin })
+              }
             />
           </div>
 
@@ -960,13 +968,10 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
         </AlertDialogContent>
       </AlertDialog>
 
-      {previewImage && (
-        <ImageLightbox
-          url={previewImage.url}
-          alt={previewImage.name}
-          onClose={() => setPreviewImage(null)}
-        />
-      )}
+      <ImageLightbox
+        image={previewImage}
+        onClose={() => setPreviewImage(null)}
+      />
     </Dialog>
   )
 }

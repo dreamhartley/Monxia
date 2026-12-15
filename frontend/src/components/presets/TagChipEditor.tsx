@@ -180,7 +180,7 @@ export function TagChipEditor({ tags, onChange, selectedIndex, onSelect }: TagCh
     <>
       <div
         ref={containerRef}
-        className="flex min-h-[56px] flex-wrap content-start gap-1.5 rounded-md border bg-background p-2 touch-none"
+        className="flex h-28 flex-wrap content-start gap-1.5 overflow-y-auto rounded-md border bg-background p-2 [scrollbar-gutter:stable]"
         onContextMenu={(event) => event.preventDefault()}
         onClick={(event) => {
           if (event.target === event.currentTarget) onSelect(null)
@@ -199,7 +199,7 @@ export function TagChipEditor({ tags, onChange, selectedIndex, onSelect }: TagCh
             onClick={() => handleClick(index)}
             onDoubleClick={() => removeTag(index)}
             onTouchStart={(event) => handleTouchStart(event, index)}
-            className={`inline-flex h-6 cursor-pointer select-none items-center rounded px-2 text-sm transition-all ${
+            className={`inline-flex h-6 cursor-pointer select-none touch-none items-center rounded px-2 text-sm transition-colors ${
               selectedIndex === index
                 ? 'bg-primary text-primary-foreground'
                 : 'bg-muted hover:bg-muted/80'
