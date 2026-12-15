@@ -10,6 +10,7 @@ import { usePresetEditor } from '@/contexts/PresetEditorContext'
 import { useToast } from '@/contexts/ToastContext'
 import { PresetCard } from '@/components/presets/PresetCard'
 import { PresetDetailDialog } from '@/components/presets/PresetDetailDialog'
+import { PAGE_CONTAINER, PageHeader } from '@/components/layout/PageHeader'
 
 /** 格式筛选：全部 / 仅 NAI / 仅 NOOB */
 type FormatFilter = 'all' | PresetFormat
@@ -78,16 +79,11 @@ export default function PresetsPage() {
 
   return (
     <div className="flex h-full flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center border-b border-border/50 bg-card/30 px-4 backdrop-blur-sm md:h-16 md:px-6">
-        {/* 与下方卡片区共用同一容器宽度，宽屏下标题与卡片始终对齐 */}
-        <div className="mx-auto flex w-full max-w-[96rem] items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-lg font-semibold text-foreground md:text-xl">画师串</h1>
-            <p className="hidden text-sm text-muted-foreground sm:block">
-              管理常用的画师组合预设
-            </p>
-          </div>
-          <Button onClick={openDraft} className="shrink-0 gap-2">
+      <PageHeader
+        title="画师串"
+        description="管理常用的画师组合预设"
+        action={
+          <Button onClick={openDraft} className="gap-2">
             <Plus className="h-4 w-4" />
             <span className="hidden sm:inline">
               {hasDraft ? (editDraft ? '继续编辑' : '继续编辑草稿') : '创建画师串'}
@@ -99,15 +95,15 @@ export default function PresetsPage() {
               </span>
             )}
           </Button>
-        </div>
-      </header>
+        }
+      />
 
       <ScrollArea className="flex-1">
         {/* 工具栏：滚动时吸顶，搜索名称/备注 + 格式筛选 */}
         {!loading && presets.length > 0 && (
           <div className="sticky top-0 z-10 border-b border-border/30 bg-background/60 backdrop-blur-md">
             <div className="px-4 py-3 md:px-6">
-              <div className="mx-auto flex w-full max-w-[96rem] flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+              <div className={cn(PAGE_CONTAINER, 'flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3')}>
                 <div className="relative w-full sm:max-w-xs">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
@@ -158,7 +154,7 @@ export default function PresetsPage() {
         )}
 
         <div className="px-4 py-4 md:px-6 md:py-6">
-          <div className="mx-auto max-w-[96rem]">
+          <div className={PAGE_CONTAINER}>
             {loading ? (
               <div className="flex h-64 items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
