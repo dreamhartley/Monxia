@@ -13,7 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   Dialog,
@@ -34,6 +34,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { categoryApi, type Category } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import { PAGE_CONTAINER, PageHeader } from '@/components/layout/PageHeader'
 
 export default function CategoriesPage() {
   const navigate = useNavigate()
@@ -272,6 +274,7 @@ export default function CategoriesPage() {
   // 使用 useEffect 添加非 passive 的触摸事件监听器
   useEffect(() => {
     if (!isSortDialogOpen) return
+    const autoScroll = autoScrollRef.current
 
     // 延迟获取容器，确保 DOM 已渲染
     const timeoutId = setTimeout(() => {
@@ -452,9 +455,9 @@ export default function CategoriesPage() {
       clearTimeout(timeoutId)
       clearLongPressTimer()
       // 清理自动滚动
-      if (autoScrollRef.current.animationId) {
-        cancelAnimationFrame(autoScrollRef.current.animationId)
-        autoScrollRef.current.animationId = null
+      if (autoScroll.animationId) {
+        cancelAnimationFrame(autoScroll.animationId)
+        autoScroll.animationId = null
       }
       if (cleanupRef.current) {
         cleanupRef.current()
@@ -567,113 +570,97 @@ export default function CategoriesPage() {
   return (
     <div className="flex-1 flex flex-col h-full">
       {/* 顶部标题栏 */}
-      <header className="shrink-0 h-14 md:h-16 border-b border-border/50 bg-card/30 backdrop-blur-sm px-4 md:px-6 flex items-center justify-between">
-        <div className="min-w-0">
-          <h1 className="text-lg md:text-xl font-semibold text-foreground">分类管理</h1>
-          <p className="text-sm text-muted-foreground hidden sm:block">管理画师分类标签</p>
-        </div>
-        <Button
-          onClick={() => {
-            resetForm()
-            setIsAddDialogOpen(true)
-          }}
-          className="gap-2 shrink-0"
-        >
-          <Plus className="h-4 w-4" />
-          <span className="hidden sm:inline">添加分类</span>
-          <span className="sm:hidden">添加</span>
-        </Button>
-      </header>
+      <PageHeader
+        title="分类管理"
+        description="管理画师分类标签"
+        action={
+          <Button
+            onClick={() => {
+              resetForm()
+              setIsAddDialogOpen(true)
+            }}
+            className="gap-2"
+          >
+            <Plus className="h-4 w-4" />
+            <span className="hidden sm:inline">添加分类</span>
+            <span className="sm:hidden">添加</span>
+          </Button>
+        }
+      />
 
       {/* 分类列表 */}
-      <ScrollArea className="flex-1 p-4 md:p-6">
-        {loading ? (
-          <div className="flex items-center justify-center h-64">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          </div>
-        ) : categories.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-64 text-muted-foreground">
-            <AlertCircle className="h-12 w-12 mb-4" />
-            <p className="text-lg font-medium">暂无分类</p>
-            <p className="text-sm">点击上方按钮添加第一个分类</p>
-          </div>
-        ) : (
-          <div className="max-w-5xl mx-auto">
-            {/* 工具栏 */}
-            <div className="flex items-center justify-between mb-4">
-              <span className="text-sm text-muted-foreground">
-                共 {categories.length} 个分类
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-2"
-                onClick={() => setIsSortDialogOpen(true)}
-              >
-                <ArrowUpDown className="h-4 w-4" />
-                调整排序
-              </Button>
+      <ScrollArea className="flex-1">
+        {/* 工具栏：滚动时吸顶，与画师串页保持一致 */}
+        {!loading && categories.length > 0 && (
+          <div className="sticky top-0 z-10 border-b border-border/30 bg-background/60 backdrop-blur-md">
+            <div className="px-4 py-3 md:px-6">
+              <div className={cn(PAGE_CONTAINER, 'flex items-center justify-between gap-3')}>
+                <span className="whitespace-nowrap text-xs text-muted-foreground">
+                  共 {categories.length} 个分类
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-2 border-border/50 bg-card/50"
+                  onClick={() => setIsSortDialogOpen(true)}
+                >
+                  <ArrowUpDown className="h-4 w-4" />
+                  调整排序
+                </Button>
+              </div>
             </div>
+          </div>
+        )}
 
-            {/* 分类卡片 */}
-            <div className="grid grid-cols-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3 pb-4">
-              {sortedCategories.map((category) => (
-              <Card
-                key={category.id}
-                className="group bg-card/80 backdrop-blur-sm border-border/50 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 transition-all duration-300 cursor-pointer aspect-square sm:aspect-auto"
-                onClick={() => navigate(`/artists?category=${category.id}`)}
-              >
-                {/* 移动端正方形布局 */}
-                <div className="sm:hidden h-full flex flex-col items-center justify-center p-2 text-center relative">
-                  {/* 移动端操作按钮 - 始终显示 */}
-                  <div className="absolute top-1 right-1 flex gap-0.5">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 bg-background/60 backdrop-blur-sm"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        openEditDialog(category)
-                      }}
-                    >
-                      <Edit className="h-3 w-3" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 bg-background/60 backdrop-blur-sm text-destructive"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setCurrentCategory(category)
-                        setIsDeleteDialogOpen(true)
-                      }}
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </Button>
-                  </div>
-                  <div className="p-2 rounded-lg bg-primary/10 mb-1.5">
-                    <Tags className="h-5 w-5 text-primary" />
-                  </div>
-                  <span className="text-xs font-medium line-clamp-2 leading-tight">{category.name}</span>
-                  <span className="text-[10px] text-muted-foreground mt-1">
-                    {category.artist_count || 0} 位画师
-                  </span>
-                </div>
-
-                {/* 桌面端布局 */}
-                <CardHeader className="hidden sm:block p-4 pb-2">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="p-1.5 rounded-md bg-primary/10">
-                        <Tags className="h-4 w-4 text-primary" />
-                      </div>
-                      <CardTitle className="text-base font-medium">{category.name}</CardTitle>
+        <div className="px-4 py-4 md:px-6 md:py-6">
+          <div className={PAGE_CONTAINER}>
+            {loading ? (
+              <div className="flex h-64 items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              </div>
+            ) : categories.length === 0 ? (
+              <div className="flex h-64 flex-col items-center justify-center text-muted-foreground">
+                <AlertCircle className="mb-4 h-12 w-12" />
+                <p className="text-lg font-medium">暂无分类</p>
+                <p className="text-sm">点击右上角「添加分类」创建第一个分类</p>
+              </div>
+            ) : (
+              /* auto-fill：卡片数由窗口宽度决定，卡片宽度保持一致 */
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3 pb-24 md:gap-4">
+                {sortedCategories.map((category) => (
+                  <Card
+                    key={category.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => navigate(`/artists?category=${category.id}`)}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) return
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        navigate(`/artists?category=${category.id}`)
+                      }
+                    }}
+                    className="group flex cursor-pointer items-center gap-3 rounded-xl border-border/50 bg-card/80 py-3 pl-4 pr-2 backdrop-blur-sm transition-all duration-300 hover:border-primary/30 hover:bg-card hover:shadow-lg hover:shadow-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                  >
+                    <div className="shrink-0 rounded-md bg-primary/10 p-1.5">
+                      <Tags className="h-4 w-4 text-primary" />
                     </div>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-medium leading-6 text-foreground">
+                      {category.name}
+                    </span>
+                    <span
+                      className="shrink-0 text-sm font-semibold tabular-nums text-primary"
+                      title={`${category.artist_count || 0} 位画师`}
+                    >
+                      {category.artist_count || 0}
+                    </span>
+                    {/* 操作按钮：触屏常显，桌面端悬停/聚焦时显示 */}
+                    <div className="flex shrink-0 gap-0.5 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
                       <Button
                         variant="ghost"
                         size="icon"
                         className="h-7 w-7"
+                        aria-label="编辑分类"
                         onClick={(e) => {
                           e.stopPropagation()
                           openEditDialog(category)
@@ -685,6 +672,7 @@ export default function CategoriesPage() {
                         variant="ghost"
                         size="icon"
                         className="h-7 w-7 hover:bg-destructive/10 hover:text-destructive"
+                        aria-label="删除分类"
                         onClick={(e) => {
                           e.stopPropagation()
                           setCurrentCategory(category)
@@ -694,21 +682,12 @@ export default function CategoriesPage() {
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="hidden sm:block p-4 pt-0">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">画师数量</span>
-                    <span className="font-semibold text-primary">
-                      {category.artist_count || 0}
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-            </div>
+                  </Card>
+                ))}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </ScrollArea>
 
       {/* 添加分类对话框 */}

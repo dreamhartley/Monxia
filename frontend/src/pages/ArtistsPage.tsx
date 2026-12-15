@@ -88,7 +88,9 @@ import {
   usePresetDraft,
 } from '@/lib/presetDraft'
 import { usePresetEditor } from '@/contexts/PresetEditorContext'
-import { ChevronDown, Users, User } from 'lucide-react'
+import { Users, User } from 'lucide-react'
+import { PAGE_CONTAINER, PageHeader } from '@/components/layout/PageHeader'
+import { cn } from '@/lib/utils'
 import { useIsMobile } from '@/hooks/useMediaQuery'
 
 const API_BASE = '/api'
@@ -1547,40 +1549,39 @@ export default function ArtistsPage() {
   return (
     <div className="flex-1 flex flex-col h-full">
       {/* 顶部标题栏 */}
-      <header className="shrink-0 h-14 md:h-16 border-b border-border/50 bg-card/30 backdrop-blur-sm px-4 md:px-6 flex items-center justify-between">
-        <div className="min-w-0">
-          <h1 className="text-lg md:text-xl font-semibold text-foreground">画师管理</h1>
-          <p className="text-sm text-muted-foreground hidden sm:block">管理画师收藏库</p>
-        </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button className="gap-2 shrink-0">
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">添加画师</span>
-              <span className="sm:hidden">添加</span>
-              <ChevronDown className="h-3 w-3 opacity-60" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={openAddDialog}>
-              <User className="h-4 w-4 mr-2" />
-              单个添加
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => {
-              resetBatchAdd()
-              setIsBatchAddDialogOpen(true)
-            }}>
-              <Users className="h-4 w-4 mr-2" />
-              批量添加
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </header>
+      <PageHeader
+        title="画师管理"
+        description="管理画师收藏库"
+        action={
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button className="gap-2">
+                <Plus className="h-4 w-4" />
+                <span className="hidden sm:inline">添加画师</span>
+                <span className="sm:hidden">添加</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={openAddDialog}>
+                <User className="h-4 w-4 mr-2" />
+                单个添加
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => {
+                resetBatchAdd()
+                setIsBatchAddDialogOpen(true)
+              }}>
+                <Users className="h-4 w-4 mr-2" />
+                批量添加
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+      />
 
       {/* 画师列表 */}
       <ScrollArea className="flex-1" ref={scrollAreaRef} onScrollCapture={handleScroll}>
         {/* 筛选栏 - 放在 ScrollArea 内部实现毛玻璃效果 */}
-        <div className="px-4 md:px-6 py-3 md:py-4 bg-background/60 backdrop-blur-md border-b border-border/30 sticky top-0 z-10">
+        <div className="px-4 md:px-6 py-3 bg-background/60 backdrop-blur-md border-b border-border/30 sticky top-0 z-10">
           {/* 移动端筛选栏 */}
           {isMobile ? (
             <div className="space-y-3">
@@ -1679,7 +1680,7 @@ export default function ArtistsPage() {
             </div>
           ) : (
             /* 桌面端筛选栏 */
-            <div className="max-w-6xl mx-auto flex gap-3 items-center">
+            <div className={cn(PAGE_CONTAINER, 'flex gap-3 items-center')}>
               {/* 收藏筛选按钮 */}
               <Button
                 variant={showFavoritesOnly ? 'default' : 'outline'}
@@ -1737,8 +1738,8 @@ export default function ArtistsPage() {
                 </SelectContent>
               </Select>
 
-              {/* 视图切换 */}
-              <div className="flex border rounded-md bg-card/50 border-border/50">
+              {/* 视图切换（与右侧操作一起靠右） */}
+              <div className="ml-auto flex border rounded-md bg-card/50 border-border/50">
                 <Button
                   variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
                   size="icon"
@@ -1829,8 +1830,8 @@ export default function ArtistsPage() {
           )}
         </div>
 
-        <div className="px-4 md:px-6 pb-6">
-        <div className="max-w-6xl mx-auto">
+        <div className="px-4 md:px-6 py-4 md:py-6">
+        <div className={PAGE_CONTAINER}>
           {loading ? (
             <div className="flex items-center justify-center h-64">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -1876,11 +1877,13 @@ export default function ArtistsPage() {
               )}
             </div>
           ) : viewMode === 'grid' ? (
-            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 md:gap-4 pb-4">
+            /* auto-fill：卡片数由窗口宽度决定；手机端固定双列 */
+            <div className="grid grid-cols-2 gap-2 pb-24 sm:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] md:gap-4">
               {filteredArtists.map(renderGridCard)}
             </div>
           ) : (
-            <div className="space-y-2 pb-4">
+            /* 列表视图：宽屏下自动分为多列 */
+            <div className="grid grid-cols-1 gap-2 pb-24 md:gap-3 lg:grid-cols-[repeat(auto-fill,minmax(36rem,1fr))]">
               {filteredArtists.map(renderListCard)}
             </div>
           )}
