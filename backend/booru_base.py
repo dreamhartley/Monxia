@@ -7,7 +7,7 @@ Danbooru 与 Gelbooru 抓取流程的公共部分：
   - 图片下载后的压缩与保存（Pillow 转 JPEG）
 
 子类只需要实现：
-  - start()/close()：建立与释放连接（Danbooru 用 Playwright，Gelbooru 用 HTTP）
+  - start()/close()：建立与释放连接（Danbooru、Gelbooru 均为 HTTP 客户端）
   - get_post_count(artist_tag)：作品数量
   - get_posts(artist_tag, limit)：帖子列表，返回统一结构
   - _fetch_bytes(url)：下载原始图片字节

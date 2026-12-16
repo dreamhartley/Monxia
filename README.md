@@ -57,10 +57,11 @@
 - 抓取时会自动把当前站点的链接换算成另一站点的链接（例如用 Gelbooru 抓取时补全 Danbooru 链接）；已有的非空链接不会被覆盖。
 - 两家站点的画师标签未必完全一致（如 `xxx_(artist)` 之类的消歧后缀），如发现链接对应不上，可在画师编辑弹窗中手动修改 Danbooru / Gelbooru 链接。
 - 勾选「跳过自动抓取（作品数与封面）」的画师不会参与任何站点的抓取。
+- Danbooru 抓取使用应用自己的非浏览器 User-Agent（默认 `Monxia/1.0`），无需浏览器；可通过环境变量 `DANBOORU_USER_AGENT` 覆盖，建议附带自己的 Danbooru 用户 ID。
 
 ## 🛠️ 技术栈
 
-- **后端**: Python (Flask), SQLite, httpx（Gelbooru API）, Playwright (Chromium，用于通过 Cloudflare 抓取 Danbooru)
+- **后端**: Python (Flask), SQLite, httpx（Danbooru / Gelbooru API 抓取，使用自定义非浏览器 User-Agent）
 - **前端**: React, TypeScript, Vite, Tailwind CSS, shadcn/ui
 
 ## 🧩 项目结构
@@ -76,7 +77,7 @@ Monxia/
 │   ├── booru_links.py      # 画师标签 / 双站点链接生成与互转
 │   ├── booru_base.py       # 抓取客户端基类（统一帖子结构、图片压缩存盘）
 │   ├── booru_factory.py    # 按数据来源创建 Danbooru / Gelbooru 客户端
-│   ├── danbooru_client.py  # Danbooru 客户端（Playwright 过 Cloudflare）
+│   ├── danbooru_client.py  # Danbooru 客户端（httpx + 自定义 UA）
 │   └── gelbooru_client.py  # Gelbooru 客户端（httpx + API 凭据）
 └── frontend/
     ├── src/pages/          # 画师管理 / 分类 / 画师串 / 工具 / 设置 / 登录
@@ -168,12 +169,7 @@ cd backend
 
 # 安装依赖
 pip install -r requirements.txt
-
-# 安装 Playwright Chromium（使用 Danbooru 数据源时必需；Gelbooru 走普通 HTTP，无需浏览器）
-python -m playwright install chromium
 ```
-
-> Linux 下若浏览器启动报缺少系统库，请执行 `sudo python -m playwright install-deps chromium`。
 
 #### 2. 前端构建
 
