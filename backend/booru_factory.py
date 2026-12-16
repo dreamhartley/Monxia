@@ -2,7 +2,7 @@
 Booru 抓取客户端工厂
 
 根据当前设置的数据来源创建对应客户端，并自动读取该站点的凭据：
-  - danbooru：Playwright 客户端，凭据可选（匿名也能用，配了 API Key 配额更高）
+  - danbooru：httpx 客户端（自定义 UA 通过 Cloudflare），凭据可选（匿名也能用，配了 API Key 配额更高）
   - gelbooru：HTTP 客户端，必须配置 user_id + api_key
 """
 import logging
@@ -56,11 +56,10 @@ def create_client(source: Optional[str] = None, concurrency: Optional[int] = Non
             concurrency=resolved_concurrency,
         )
 
-    from danbooru_client import BROWSER_HEADLESS, DanbooruClient
+    from danbooru_client import DanbooruClient
     config = get_danbooru_config() or {}
     logging.info(f"使用 Danbooru 数据源（并发 {resolved_concurrency}）")
     return DanbooruClient(
-        headless=BROWSER_HEADLESS,
         concurrency=resolved_concurrency,
         username=config.get('username', ''),
         api_key=config.get('api_key', ''),
