@@ -18,10 +18,11 @@ export function PresetDraftFab() {
       {visible && (
         <motion.button
           type="button"
-          initial={{ opacity: 0, scale: 0.8 }}
+          data-preset-draft-fab="true"
+          initial={{ opacity: 0, scale: 0.55 }}
           animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.8 }}
-          transition={{ duration: 0.15 }}
+          exit={{ opacity: 0, scale: 0.55 }}
+          transition={{ duration: 0.16, ease: 'easeOut' }}
           onClick={openDraft}
           className="fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/20 transition-colors hover:bg-primary/90 md:right-6 md:bottom-6"
           style={{ marginBottom: 'env(safe-area-inset-bottom)' }}

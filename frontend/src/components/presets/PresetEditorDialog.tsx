@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { motion, useIsPresent } from 'framer-motion'
 import {
   AlertCircle,
   Copy,
@@ -8,19 +9,13 @@ import {
   RefreshCw,
   RotateCcw,
   Trash2,
+  X,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -52,8 +47,14 @@ import {
 import { deleteDraftImage, getDraftImage, putDraftImage } from '@/lib/draftImageStore'
 import { blobToFile, compressImageFile, revokePreviewUrl } from '@/lib/image'
 import { presetApi, presetImageUrl, type Preset } from '@/lib/api'
-import { usePresetEditor } from '@/contexts/PresetEditorContext'
+import {
+  getDraftFabOrigin,
+  usePresetEditor,
+  type CloseEditorOptions,
+  type FabOrigin,
+} from '@/contexts/PresetEditorContext'
 import { useToast } from '@/contexts/ToastContext'
+import { cn } from '@/lib/utils'
 import { TagChipEditor } from './TagChipEditor'
 import { PresetImageGallery, type GalleryImage } from './PresetImageGallery'
 import { ImageLightbox, type LightboxImage } from './ImageLightbox'
@@ -61,7 +62,9 @@ import { ImageLightbox, type LightboxImage } from './ImageLightbox'
 interface PresetEditorDialogProps {
   mode: 'create' | 'edit'
   preset: Preset | null
-  onClose: () => void
+  openFromFab?: boolean
+  fabOrigin?: FabOrigin | null
+  onClose: (options?: CloseEditorOptions) => void
 }
 
 interface EditorImage extends GalleryImage {
@@ -189,8 +192,42 @@ function detectionLabel(detected: DetectedFormat): string {
   return '未识别'
 }
 
-export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialogProps) {
+const PANEL_EXIT_VARIANTS = {
+  exit: (collapseToFab: boolean) => {
+    if (!collapseToFab) {
+      return {
+        opacity: 0,
+        scale: 0.94,
+        x: 0,
+        y: 0,
+        transition: { duration: 0.16, ease: 'easeIn' as const },
+      }
+    }
+    const target = getDraftFabOrigin()
+    return {
+      opacity: 0,
+      scale: 0.12,
+      x: target.x - window.innerWidth / 2,
+      y: target.y - window.innerHeight / 2,
+      transition: {
+        type: 'spring' as const,
+        stiffness: 380,
+        damping: 32,
+        mass: 0.8,
+      },
+    }
+  },
+}
+
+export function PresetEditorDialog({
+  mode,
+  preset,
+  openFromFab = false,
+  fabOrigin = null,
+  onClose,
+}: PresetEditorDialogProps) {
   const [initial] = useState<InitialState>(() => buildInitial(mode, preset))
+  const isPresent = useIsPresent()
 
   const { notifySaved } = usePresetEditor()
   const { showToast } = useToast()
@@ -529,7 +566,7 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
 
         await clearPresetDraft()
         notifySaved()
-        onClose()
+        onClose({ collapseToFab: false })
         if (imageFailed > 0) {
           showToast(`画师串已创建，${imageFailed} 张参考图上传失败`, 'error')
         } else {
@@ -595,7 +632,7 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
           await clearPresetDraft()
         }
         notifySaved()
-        onClose()
+        onClose({ collapseToFab: false })
         showToast('画师串已删除', 'success')
       } else {
         setError(res.error || '删除失败')
@@ -656,10 +693,11 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
   const handleClose = () => {
     if (hasContent) {
       updatePresetDraft(buildDraft())
-    } else if (getPresetDraft()) {
-      void clearPresetDraft()
+      onClose({ collapseToFab: true })
+    } else {
+      if (getPresetDraft()) void clearPresetDraft()
+      onClose({ collapseToFab: false })
     }
-    onClose()
   }
 
   /**
@@ -672,48 +710,130 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
     try {
       await clearPresetDraft()
       showToast('已退出编辑，草稿已清除', 'success')
-      onClose()
+      onClose({ collapseToFab: false })
     } finally {
       setSaving(false)
     }
   }
+
+  // 弹窗打开时监听 Esc 键并锁定页面滚动（退出动画期间立即释放）
+  useEffect(() => {
+    if (!isPresent) return
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (previewImage) {
+        setPreviewImage(null)
+        return
+      }
+      if (showClearConfirm || showDeleteConfirm) return
+      handleClose()
+    }
+
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', handleKeyDown)
+
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPresent, previewImage, showClearConfirm, showDeleteConfirm, hasContent, name, description, format, text, tags, draftRefs, removedImageIds])
 
   /** 编辑模式且未改动时，主按钮承担「退出编辑」职责 */
   const idleEdit = isEditDraft && !modified
 
   const selectedTag = selectedIndex !== null ? tags[selectedIndex] : null
 
+  const openOrigin = openFromFab ? (fabOrigin ?? getDraftFabOrigin()) : null
+  const openOffsetX = openOrigin ? openOrigin.x - window.innerWidth / 2 : 0
+  const openOffsetY = openOrigin ? openOrigin.y - window.innerHeight / 2 : 0
+
   return (
-    <Dialog open onOpenChange={(open) => !open && handleClose()}>
-      <DialogContent
-        className="flex max-h-[92dvh] max-w-4xl flex-col gap-0 overflow-hidden p-0 md:max-h-[90vh]"
-        onKeyDown={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-            event.preventDefault()
-            // 未改动时主按钮是「退出编辑」，快捷键保持一致
-            if (idleEdit) void handleExitEdit()
-            else void handleSave()
-          }
-        }}
-        onEscapeKeyDown={(event) => {
-          if (previewImage) {
-            event.preventDefault()
-            setPreviewImage(null)
-          }
-        }}
-        onInteractOutside={(event) => {
-          // 大图预览是独立 Portal，避免点击预览遮罩时误关整个编辑器
-          if (previewImage) event.preventDefault()
-        }}
+    <>
+      <div
+        className={cn(
+          'fixed inset-0 z-50 flex items-center justify-center p-4',
+          !isPresent && 'pointer-events-none'
+        )}
+        role="dialog"
+        aria-modal="true"
+        aria-label={mode === 'edit' ? '编辑画师串' : '创建画师串'}
       >
-        <DialogHeader className="border-b px-6 py-4">
-          <DialogTitle className="flex items-center gap-2">
-            {mode === 'edit' ? '编辑画师串' : '创建画师串'}
-            <Badge variant="outline" className="text-[10px] font-normal">
-              草稿自动保存
-            </Badge>
-          </DialogTitle>
-        </DialogHeader>
+        {/* 半透明背景遮罩 */}
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 bg-black/80 backdrop-blur-[2px]"
+          onClick={() => {
+            if (!previewImage && !showClearConfirm && !showDeleteConfirm) {
+              handleClose()
+            }
+          }}
+        />
+
+        {/* 编辑弹窗主体：存在草稿时从右下角图标展开/收起 */}
+        <motion.div
+          initial={
+            openFromFab
+              ? {
+                  opacity: 0,
+                  scale: 0.12,
+                  x: openOffsetX,
+                  y: openOffsetY,
+                }
+              : {
+                  opacity: 0,
+                  scale: 0.94,
+                  x: 0,
+                  y: 0,
+                }
+          }
+          animate={{
+            opacity: 1,
+            scale: 1,
+            x: 0,
+            y: 0,
+          }}
+          exit="exit"
+          variants={PANEL_EXIT_VARIANTS}
+          transition={{
+            type: 'spring',
+            stiffness: 360,
+            damping: 30,
+            mass: 0.85,
+          }}
+          onKeyDown={(event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+              event.preventDefault()
+              // 未改动时主按钮是「退出编辑」，快捷键保持一致
+              if (idleEdit) void handleExitEdit()
+              else void handleSave()
+            }
+          }}
+          className="relative z-10 flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border bg-background shadow-2xl md:max-h-[90vh]"
+        >
+          {/* 右上角关闭按钮 */}
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="关闭"
+            className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+          >
+            <X className="h-4 w-4" />
+          </button>
+
+          <div className="flex flex-col space-y-1.5 border-b px-6 py-4 text-left">
+            <h2 className="flex items-center gap-2 pr-6 text-lg font-semibold leading-none tracking-tight">
+              {mode === 'edit' ? '编辑画师串' : '创建画师串'}
+              <Badge variant="outline" className="text-[10px] font-normal">
+                草稿自动保存
+              </Badge>
+            </h2>
+          </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
           <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
@@ -881,7 +1001,7 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
           )}
         </div>
 
-        <DialogFooter className="flex-row items-center justify-between gap-2 border-t px-6 py-3 sm:justify-between">
+        <div className="flex flex-row items-center justify-between gap-2 border-t px-6 py-3">
           <div className="flex items-center gap-2">
             {mode === 'edit' && (
               <Button
@@ -918,8 +1038,9 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
               </Button>
             )}
           </div>
-        </DialogFooter>
-      </DialogContent>
+        </div>
+        </motion.div>
+      </div>
 
       <AlertDialog open={showClearConfirm} onOpenChange={setShowClearConfirm}>
         <AlertDialogContent>
@@ -972,6 +1093,6 @@ export function PresetEditorDialog({ mode, preset, onClose }: PresetEditorDialog
         image={previewImage}
         onClose={() => setPreviewImage(null)}
       />
-    </Dialog>
+    </>
   )
 }
