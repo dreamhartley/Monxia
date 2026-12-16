@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom'
+import { AnimatePresence } from 'framer-motion'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,14 +25,22 @@ export function PresetEditorHost() {
 
   return (
     <>
-      {request.open && (
-        <PresetEditorDialog
-          key={request.key}
-          mode={request.mode}
-          preset={request.preset}
-          onClose={close}
-        />
-      )}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence custom={request.collapseToFab}>
+            {request.open && (
+              <PresetEditorDialog
+                key={request.key}
+                mode={request.mode}
+                preset={request.preset}
+                openFromFab={request.fromFab}
+                fabOrigin={request.fabOrigin}
+                onClose={close}
+              />
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
 
       <AlertDialog
         open={pendingEditPreset !== null}

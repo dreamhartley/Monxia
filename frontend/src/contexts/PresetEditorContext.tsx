@@ -13,12 +13,51 @@ import {
 
 export type PresetEditorMode = 'create' | 'edit'
 
+export interface FabOrigin {
+  x: number
+  y: number
+}
+
 export interface PresetEditorRequest {
   open: boolean
   mode: PresetEditorMode
   preset: Preset | null
   /** 每次打开递增，用于强制重置编辑器内部状态 */
   key: number
+  /** 是否从右下角草稿图标展开 */
+  fromFab: boolean
+  /** 打开时右下角草稿图标的中心坐标 */
+  fabOrigin: FabOrigin | null
+  /** 关闭时是否收起到右下角草稿图标 */
+  collapseToFab: boolean
+}
+
+export interface CloseEditorOptions {
+  collapseToFab?: boolean
+}
+
+/** 读取右下角草稿图标的中心坐标（未挂载时按固定定位兜底） */
+// eslint-disable-next-line react-refresh/only-export-components
+export function getDraftFabOrigin(): FabOrigin {
+  if (typeof document !== 'undefined') {
+    const fab = document.querySelector<HTMLElement>('[data-preset-draft-fab]')
+    if (fab) {
+      const rect = fab.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) {
+        return {
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2,
+        }
+      }
+    }
+  }
+  if (typeof window === 'undefined') return { x: 0, y: 0 }
+  const inset = window.innerWidth >= 768 ? 24 : 20
+  const radius = 24
+  return {
+    x: window.innerWidth - inset - radius,
+    y: window.innerHeight - inset - radius,
+  }
 }
 
 interface PresetEditorContextValue {
@@ -35,7 +74,7 @@ interface PresetEditorContextValue {
   confirmPendingEdit: () => void
   /** 取消进入编辑，保留当前草稿 */
   cancelPendingEdit: () => void
-  close: () => void
+  close: (options?: CloseEditorOptions) => void
   notifySaved: () => void
 }
 
@@ -46,6 +85,9 @@ const CLOSED: PresetEditorRequest = {
   mode: 'create',
   preset: null,
   key: 0,
+  fromFab: false,
+  fabOrigin: null,
+  collapseToFab: false,
 }
 
 /** 用草稿里的原始快照还原出编辑目标，供续写草稿时使用 */
@@ -102,18 +144,31 @@ export function PresetEditorProvider({ children }: { children: React.ReactNode }
 
   const openDraft = useCallback(() => {
     const draft = getPresetDraft()
-    const editTarget = draft && hasDraftContent(draft) ? presetFromDraft(draft) : null
+    const hasDraft = hasDraftContent(draft)
+    const editTarget = draft && hasDraft ? presetFromDraft(draft) : null
+    const fabOrigin = hasDraft ? getDraftFabOrigin() : null
     setRequest((prev) => ({
       open: true,
       mode: editTarget ? 'edit' : 'create',
       preset: editTarget,
       key: prev.key + 1,
+      fromFab: hasDraft,
+      fabOrigin,
+      collapseToFab: false,
     }))
   }, [])
 
   const beginEdit = useCallback(async (preset: Preset) => {
     await startEditDraft(preset)
-    setRequest((prev) => ({ open: true, mode: 'edit', preset, key: prev.key + 1 }))
+    setRequest((prev) => ({
+      open: true,
+      mode: 'edit',
+      preset,
+      key: prev.key + 1,
+      fromFab: false,
+      fabOrigin: null,
+      collapseToFab: false,
+    }))
   }, [])
 
   const openEdit = useCallback(
@@ -121,7 +176,16 @@ export function PresetEditorProvider({ children }: { children: React.ReactNode }
       const draft = getPresetDraft()
       // 已经在这个画师串的草稿里，直接续写（保留未保存的改动）
       if (draft && draft.mode === 'edit' && draft.presetId === preset.id) {
-        setRequest((prev) => ({ open: true, mode: 'edit', preset, key: prev.key + 1 }))
+        const fabOrigin = getDraftFabOrigin()
+        setRequest((prev) => ({
+          open: true,
+          mode: 'edit',
+          preset,
+          key: prev.key + 1,
+          fromFab: true,
+          fabOrigin,
+          collapseToFab: false,
+        }))
         return
       }
       // 草稿里有未保存的内容（新建内容或编辑改动）才需要确认清空
@@ -144,8 +208,13 @@ export function PresetEditorProvider({ children }: { children: React.ReactNode }
     setPendingEditPreset(null)
   }, [])
 
-  const close = useCallback(() => {
-    setRequest((prev) => ({ ...prev, open: false, preset: null }))
+  const close = useCallback((options?: CloseEditorOptions) => {
+    setRequest((prev) => ({
+      ...prev,
+      open: false,
+      preset: null,
+      collapseToFab: options?.collapseToFab ?? false,
+    }))
   }, [])
 
   const notifySaved = useCallback(() => {
