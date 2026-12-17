@@ -14,6 +14,7 @@ import {
   Trash2,
   Key,
   Database,
+  Package,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -32,7 +33,9 @@ import type { ImportProgress, DataSource, DataSourceSettings } from '@/lib/api'
 
 export default function SettingsPage() {
   const [exportLoading, setExportLoading] = useState(false)
+  const [fullExportLoading, setFullExportLoading] = useState(false)
   const [importLoading, setImportLoading] = useState(false)
+  const [importMode, setImportMode] = useState<'json' | 'zip' | null>(null)
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null)
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
@@ -164,8 +167,35 @@ export default function SettingsPage() {
     }
   }
 
+  const handleExportZip = async () => {
+    setFullExportLoading(true)
+    setMessage(null)
+    try {
+      const blob = await importExportApi.exportZip()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+      a.download = `monxia_full_backup_${timestamp}.zip`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+      setMessage({ type: 'success', text: '完整数据导出成功（含数据库与图片）' })
+    } catch (error) {
+      console.error('Export full backup failed:', error)
+      setMessage({
+        type: 'error',
+        text: error instanceof Error ? error.message : '完整数据导出失败',
+      })
+    } finally {
+      setFullExportLoading(false)
+    }
+  }
+
   const handleImportJson = async (file: File) => {
     setImportLoading(true)
+    setImportMode('json')
     setMessage(null)
     setImportProgress(null)
     try {
@@ -187,6 +217,7 @@ export default function SettingsPage() {
       setMessage({ type: 'error', text: '导入失败，请检查文件格式' })
     } finally {
       setImportLoading(false)
+      setImportMode(null)
       setImportProgress(null)
       if (jsonFileRef.current) {
         jsonFileRef.current.value = ''
@@ -194,14 +225,51 @@ export default function SettingsPage() {
     }
   }
 
+  const handleImportZip = async (file: File) => {
+    setImportLoading(true)
+    setImportMode('zip')
+    setMessage(null)
+    setImportProgress(null)
+    try {
+      const res = await importExportApi.importZip(file)
+      if (res.success) {
+        setMessage({ type: 'success', text: res.message || res.data?.message || '完整数据导入成功' })
+      } else {
+        setMessage({ type: 'error', text: res.error || '完整数据导入失败' })
+      }
+    } catch (error) {
+      console.error('Import full backup failed:', error)
+      setMessage({
+        type: 'error',
+        text: error instanceof Error ? error.message : '完整数据导入失败',
+      })
+    } finally {
+      setImportLoading(false)
+      setImportMode(null)
+      setImportProgress(null)
+      if (jsonFileRef.current) {
+        jsonFileRef.current.value = ''
+      }
+    }
+  }
+
+  const handleImportFile = (file: File) => {
+    const lowerName = file.name.toLowerCase()
+    if (lowerName.endsWith('.zip')) {
+      handleImportZip(file)
+    } else if (lowerName.endsWith('.json')) {
+      handleImportJson(file)
+    } else {
+      setMessage({ type: 'error', text: '请选择 JSON 或 ZIP 文件' })
+    }
+  }
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault()
     setIsDragOver(false)
     const file = e.dataTransfer.files[0]
-    if (file && file.name.endsWith('.json')) {
-      handleImportJson(file)
-    } else {
-      setMessage({ type: 'error', text: '请选择 JSON 文件' })
+    if (file) {
+      handleImportFile(file)
     }
   }
 
@@ -1005,15 +1073,16 @@ export default function SettingsPage() {
                   <div>
                     <CardTitle className="text-base">导出数据</CardTitle>
                     <CardDescription className="text-xs mt-0.5">
-                      备份分类、画师与画师串（名称 / 格式 / 内容）
+                      导出 JSON 备份，或打包完整数据目录
                     </CardDescription>
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="pt-0 flex-1 flex flex-col justify-center">
+              <CardContent className="pt-0 flex-1 flex flex-col justify-center gap-2">
                 <Button
                   onClick={handleExportJson}
-                  disabled={exportLoading}
+                  disabled={exportLoading || fullExportLoading}
+                  variant="outline"
                   className="w-full gap-2"
                 >
                   {exportLoading ? (
@@ -1023,8 +1092,20 @@ export default function SettingsPage() {
                   )}
                   导出 JSON
                 </Button>
-                <p className="mt-3 text-center text-xs text-muted-foreground">
-                  参考图仅保存在本机，不会包含在备份中
+                <Button
+                  onClick={handleExportZip}
+                  disabled={exportLoading || fullExportLoading}
+                  className="w-full gap-2"
+                >
+                  {fullExportLoading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Package className="h-4 w-4" />
+                  )}
+                  导出完整数据（ZIP）
+                </Button>
+                <p className="mt-1 text-center text-xs text-muted-foreground">
+                  完整数据包含数据库、画师 / 画师串参考图、登录背景图以及账号与站点配置；JSON 仅包含分类、画师与画师串信息
                 </p>
               </CardContent>
             </Card>
@@ -1039,7 +1120,7 @@ export default function SettingsPage() {
                   <div>
                     <CardTitle className="text-base">导入数据</CardTitle>
                     <CardDescription className="text-xs mt-0.5">
-                      从备份文件恢复分类、画师与画师串
+                      从 JSON 备份或完整 ZIP 数据包恢复数据
                     </CardDescription>
                   </div>
                 </div>
@@ -1048,10 +1129,10 @@ export default function SettingsPage() {
                 <input
                   ref={jsonFileRef}
                   type="file"
-                  accept=".json"
+                  accept=".json,.zip"
                   onChange={(e) => {
                     const file = e.target.files?.[0]
-                    if (file) handleImportJson(file)
+                    if (file) handleImportFile(file)
                   }}
                   className="hidden"
                   disabled={importLoading}
@@ -1100,20 +1181,22 @@ export default function SettingsPage() {
                           )}
                         </div>
                       ) : (
-                        <span className="text-sm text-muted-foreground">正在导入...</span>
+                        <span className="text-sm text-muted-foreground">
+                          {importMode === 'zip' ? '正在导入完整数据...' : '正在导入...'}
+                        </span>
                       )}
                     </div>
                   ) : (
                     <div className="flex flex-col items-center gap-1.5 py-1">
-                      <FileJson className="h-6 w-6 text-muted-foreground" />
+                      <Package className="h-6 w-6 text-muted-foreground" />
                       <span className="text-sm text-muted-foreground">
-                        点击选择或拖拽 JSON 文件
+                        点击选择或拖拽 JSON / ZIP 文件
                       </span>
                     </div>
                   )}
                 </div>
                 <p className="mt-2 text-center text-xs text-muted-foreground">
-                  导入不会恢复参考图；已有画师串的参考图会保留
+                  JSON 仅合并分类、画师与画师串；ZIP 会覆盖现有数据库与图片（含账号与站点配置）
                 </p>
               </CardContent>
             </Card>
