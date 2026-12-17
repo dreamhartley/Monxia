@@ -253,6 +253,44 @@ export interface ImportProgress {
 export const importExportApi = {
   exportJson: () => request<ExportData>('/export/json'),
 
+  // 下载完整数据包（数据库 + 图片）
+  exportZip: async (): Promise<Blob> => {
+    const response = await fetch(`${API_BASE}/export/zip`, {
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      let message = `导出失败（HTTP ${response.status}）`
+      try {
+        const data = await response.json()
+        if (data?.error) message = data.error
+      } catch {
+        // 忽略响应体解析失败
+      }
+      throw new Error(message)
+    }
+    return response.blob()
+  },
+
+  // 导入完整数据包（覆盖数据库与图片）
+  importZip: async (file: File): Promise<ApiResponse<{ message?: string }>> => {
+    const formData = new FormData()
+    formData.append('file', file)
+    try {
+      const response = await fetch(`${API_BASE}/import/zip`, {
+        method: 'POST',
+        credentials: 'include',
+        body: formData,
+      })
+      const data = await response.json()
+      return data
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : '网络请求失败',
+      }
+    }
+  },
+
   // SSE 流式导入（并发优化版本）
   importJsonStream: (
     data: ExportData,

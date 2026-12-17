@@ -3,11 +3,15 @@ Flask 后端 API 服务
 适配 React 前端的前后端分离架构
 支持同时运行后端 API 和前端静态文件服务
 """
-from flask import Flask, request, jsonify, send_from_directory, session, Response
+from flask import Flask, request, jsonify, send_from_directory, send_file, session, Response
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 from functools import wraps
 import json
+import os
+import shutil
+import tempfile
+import zipfile
 import uuid
 import sqlite3
 from datetime import datetime, timezone
@@ -24,6 +28,7 @@ from config_db import (
     get_danbooru_config, update_danbooru_config,
     get_data_source, update_data_source,
     get_gelbooru_config, update_gelbooru_config, clear_gelbooru_config,
+    CONFIG_DATABASE_PATH,
 )
 
 # 初始化配置数据库
@@ -37,6 +42,7 @@ from database import (
     get_all_presets, get_preset_by_id, create_preset, update_preset_record,
     delete_preset_record, count_preset_images, add_preset_image,
     delete_preset_image, upsert_preset_by_name,
+    DATABASE_PATH,
 )
 from utils import (
     auto_complete_artist,
@@ -45,6 +51,10 @@ from utils import (
 )
 from booru_base import BooruConfigError, BooruError
 from booru_links import normalize_source, sync_links, SOURCE_DANBOORU, SOURCE_GELBOORU
+
+DATA_DIR = IMAGES_DIR.parent
+IMAGE_DATA_DIRS = ('artist_images', 'preset_images', 'backgrounds')
+ALREADY_COMPRESSED_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.webp'}
 
 # 前端静态文件目录
 FRONTEND_DIST_DIR = Path(__file__).parent / 'dist'
@@ -1001,6 +1011,265 @@ def api_fetch_post_counts():
 # -------------------------------
 # 导入导出 API
 # -------------------------------
+
+def _create_full_backup_zip(zip_path: Path):
+    """把数据库和图片目录打包成 ZIP（数据库通过 sqlite backup 生成一致性快照）"""
+    snapshot_dir = Path(tempfile.mkdtemp(prefix='monxia_export_'))
+    try:
+        snapshot_files = []
+        for arcname, db_path in (('artists.db', DATABASE_PATH), ('config.db', CONFIG_DATABASE_PATH)):
+            if not db_path.exists():
+                continue
+            snapshot_path = snapshot_dir / arcname
+            source = sqlite3.connect(db_path)
+            try:
+                target = sqlite3.connect(snapshot_path)
+                try:
+                    source.backup(target)
+                finally:
+                    target.close()
+            finally:
+                source.close()
+            snapshot_files.append((arcname, snapshot_path))
+
+        with zipfile.ZipFile(zip_path, 'w', allowZip64=True) as zf:
+            for arcname, snapshot_path in snapshot_files:
+                zf.write(snapshot_path, arcname, compress_type=zipfile.ZIP_DEFLATED)
+
+            for dir_name in IMAGE_DATA_DIRS:
+                dir_path = DATA_DIR / dir_name
+                # 始终写入目录项，保证空目录也能在恢复时清空旧图片
+                zf.writestr(zipfile.ZipInfo(f'{dir_name}/'), b'')
+                if not dir_path.is_dir():
+                    continue
+                for file_path in sorted(dir_path.rglob('*')):
+                    if not file_path.is_file() or file_path.name.startswith('.'):
+                        continue
+                    arcname = f'{dir_name}/{file_path.relative_to(dir_path).as_posix()}'
+                    compress_type = (
+                        zipfile.ZIP_STORED
+                        if file_path.suffix.lower() in ALREADY_COMPRESSED_EXTENSIONS
+                        else zipfile.ZIP_DEFLATED
+                    )
+                    zf.write(file_path, arcname, compress_type=compress_type)
+    finally:
+        shutil.rmtree(snapshot_dir, ignore_errors=True)
+
+
+def _validate_restored_sqlite(db_path: Path, required_tables: set):
+    """校验恢复的 SQLite 文件完整性及必要数据表"""
+    try:
+        conn = sqlite3.connect(db_path)
+        try:
+            check = conn.execute('PRAGMA quick_check').fetchone()
+            if not check or check[0] != 'ok':
+                raise ValueError('数据包中的数据库文件已损坏')
+            tables = {
+                row[0]
+                for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            }
+        finally:
+            conn.close()
+    except sqlite3.DatabaseError as exc:
+        raise ValueError('数据包中的数据库文件格式无效') from exc
+
+    if not required_tables.issubset(tables):
+        raise ValueError('数据包中的数据库缺少必要的数据表')
+
+
+def _remove_sqlite_sidecars(db_path: Path):
+    for suffix in ('-wal', '-shm', '-journal'):
+        Path(f'{db_path}{suffix}').unlink(missing_ok=True)
+
+
+def _restore_full_backup_zip(zip_path: Path):
+    """校验并恢复完整数据包；失败时回滚到恢复前的数据"""
+    restore_dir = Path(tempfile.mkdtemp(prefix='monxia_restore_', dir=str(DATA_DIR.parent)))
+    backup_dir = Path(tempfile.mkdtemp(prefix='monxia_restore_backup_', dir=str(DATA_DIR.parent)))
+    moves = []  # (目标路径, 备份路径或 None)
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            entries = []
+            for info in zf.infolist():
+                raw_name = info.filename.replace('\\', '/')
+                if raw_name.startswith('/') or (len(raw_name) >= 2 and raw_name[1] == ':'):
+                    raise ValueError('数据包包含不安全的文件路径')
+                parts = [part for part in raw_name.split('/') if part not in ('', '.')]
+                if any(part == '..' for part in parts):
+                    raise ValueError('数据包包含不安全的文件路径')
+                if not parts or parts[0] == '__MACOSX' or raw_name.endswith('.DS_Store'):
+                    continue
+                entries.append((info, parts, '/'.join(parts)))
+
+            if not entries:
+                raise ValueError('数据包为空')
+
+            first_components = {parts[0] for _, parts, _ in entries}
+            prefix = ''
+            if 'artists.db' not in first_components:
+                # 兼容把内容再包一层目录的 ZIP
+                if len(first_components) != 1:
+                    raise ValueError('数据包格式无效，缺少 artists.db')
+                candidate = next(iter(first_components))
+                if not any(
+                    len(parts) > 1 and '/'.join(parts[1:]) == 'artists.db'
+                    for _, parts, _ in entries
+                ):
+                    raise ValueError('数据包格式无效，缺少 artists.db')
+                prefix = f'{candidate}/'
+
+            rel_entries = []
+            for info, _, norm_name in entries:
+                if prefix and not norm_name.startswith(prefix):
+                    continue
+                rel = norm_name[len(prefix):]
+                if not rel:
+                    continue
+                is_known = rel in ('artists.db', 'config.db') or any(
+                    rel == dir_name or rel.startswith(f'{dir_name}/')
+                    for dir_name in IMAGE_DATA_DIRS
+                )
+                if is_known:
+                    rel_entries.append((info, rel))
+
+            if not any(rel == 'artists.db' and not info.is_dir() for info, rel in rel_entries):
+                raise ValueError('数据包格式无效，缺少 artists.db')
+
+            restore_root = restore_dir.resolve()
+            for info, rel in rel_entries:
+                target = restore_dir / rel
+                if info.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                if not target.resolve().is_relative_to(restore_root):
+                    raise ValueError('数据包包含不安全的文件路径')
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(info) as source, open(target, 'wb') as destination:
+                    shutil.copyfileobj(source, destination)
+
+        _validate_restored_sqlite(restore_dir / 'artists.db', {'categories', 'artists'})
+        if (restore_dir / 'config.db').exists():
+            _validate_restored_sqlite(restore_dir / 'config.db', {'admin_config'})
+
+        # 恢复数据库
+        db_targets = (('artists.db', DATABASE_PATH), ('config.db', CONFIG_DATABASE_PATH))
+        for db_name, target in db_targets:
+            new_db = restore_dir / db_name
+            if not new_db.exists():
+                continue
+            backup = backup_dir / db_name if target.exists() else None
+            if target.exists():
+                shutil.move(str(target), str(backup))
+            moves.append((target, backup))
+            _remove_sqlite_sidecars(target)
+            shutil.move(str(new_db), str(target))
+
+        # 恢复图片目录（ZIP 中未出现的目录保持现状）
+        for dir_name in IMAGE_DATA_DIRS:
+            present = any(
+                rel == dir_name or rel.startswith(f'{dir_name}/')
+                for _, rel in rel_entries
+            )
+            if not present:
+                continue
+            target = DATA_DIR / dir_name
+            backup = backup_dir / dir_name if target.exists() else None
+            if target.exists():
+                shutil.move(str(target), str(backup))
+            moves.append((target, backup))
+            new_dir = restore_dir / dir_name
+            if new_dir.exists():
+                shutil.move(str(new_dir), str(target))
+            else:
+                target.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        # 回滚已移动的数据
+        for target, backup in reversed(moves):
+            try:
+                if target.is_dir():
+                    shutil.rmtree(target, ignore_errors=True)
+                else:
+                    target.unlink(missing_ok=True)
+                    _remove_sqlite_sidecars(target)
+                if backup is not None and backup.exists():
+                    shutil.move(str(backup), str(target))
+            except Exception:
+                logging.exception(f'恢复回滚失败: {target}')
+        raise
+    finally:
+        shutil.rmtree(restore_dir, ignore_errors=True)
+        shutil.rmtree(backup_dir, ignore_errors=True)
+
+    # 恢复后确保旧版本数据库能够补齐新字段/新表
+    init_db()
+    init_config_db()
+
+
+@app.route('/api/export/zip', methods=['GET'])
+@login_required
+def api_export_zip():
+    """导出完整数据包（数据库 + 图片目录）"""
+    tmp_fd, tmp_name = tempfile.mkstemp(prefix='monxia_export_', suffix='.zip')
+    os.close(tmp_fd)
+    tmp_path = Path(tmp_name)
+    try:
+        _create_full_backup_zip(tmp_path)
+    except Exception as e:
+        tmp_path.unlink(missing_ok=True)
+        logging.error(f'导出完整数据包失败: {e}')
+        return jsonify({"success": False, "error": str(e)}), 500
+
+    timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+    response = send_file(
+        str(tmp_path),
+        mimetype='application/zip',
+        as_attachment=True,
+        download_name=f'monxia_full_backup_{timestamp}.zip',
+        max_age=0,
+    )
+    response.call_on_close(lambda: tmp_path.unlink(missing_ok=True))
+    return response
+
+
+@app.route('/api/import/zip', methods=['POST'])
+@login_required
+def api_import_zip():
+    """导入完整数据包（覆盖数据库与图片，导入前会校验数据包）"""
+    upload = request.files.get('file')
+    if not upload or not upload.filename:
+        return jsonify({"success": False, "error": "未选择文件"}), 400
+    if not upload.filename.lower().endswith('.zip'):
+        return jsonify({"success": False, "error": "请上传 ZIP 格式的完整数据包"}), 400
+
+    tmp_fd, tmp_name = tempfile.mkstemp(prefix='monxia_import_', suffix='.zip')
+    os.close(tmp_fd)
+    tmp_path = Path(tmp_name)
+    try:
+        upload.save(tmp_path)
+        _restore_full_backup_zip(tmp_path)
+    except zipfile.BadZipFile:
+        return jsonify({"success": False, "error": "数据包不是有效的 ZIP 文件"}), 400
+    except ValueError as e:
+        return jsonify({"success": False, "error": str(e)}), 400
+    except Exception as e:
+        logging.error(f'导入完整数据包失败: {e}')
+        return jsonify({"success": False, "error": str(e)}), 500
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    try:
+        artist_count = len(get_all_artists())
+        category_count = len(get_all_categories())
+        preset_count = len(get_all_presets())
+        message = (
+            f'完整数据导入成功：{category_count} 个分类、{artist_count} 个画师、'
+            f'{preset_count} 个画师串，账号、配置与图片已一并恢复'
+        )
+    except Exception:
+        message = '完整数据导入成功'
+
+    return jsonify({"success": True, "message": message})
+
 
 @app.route('/api/export/json', methods=['GET'])
 @login_required
